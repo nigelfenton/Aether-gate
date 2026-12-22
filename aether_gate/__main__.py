@@ -142,6 +142,7 @@ def build_adapter(name, args):
                    soapy_driver=args.soapy_driver, soapy_args=args.soapy_args,
                    samp_rate=args.samp_rate, gain_db=args.gain,
                    direct_samp=args.direct_samp, agc=args.agc,
+                   no_spectrum=args.no_spectrum,
                    advertise=(args.model if args.model != "FLEX-6600" else None),
                    serial=serial, station=station, enable_tx=args.enable_tx)
     if name == "yaesu":
@@ -160,6 +161,7 @@ def build_adapter(name, args):
                    soapy_driver=args.soapy_driver, soapy_args=args.soapy_args,
                    samp_rate=args.samp_rate, gain_db=args.gain,
                    direct_samp=args.direct_samp, agc=args.agc,
+                   no_spectrum=args.no_spectrum,
                    advertise=(args.model if args.model != "FLEX-6600" else None),
                    serial=serial, station=station, enable_tx=args.enable_tx)
     if name == "hpsdr":
@@ -245,6 +247,9 @@ def main(argv=None):
     ap.add_argument("--rigctld-bin", default="rigctld", help="kenwood adapter: rigctld executable path (default: on PATH)")
     # yaesu adapter options (same hamlib+soapy plumbing as kenwood; shares --rigctld-*/--rig-*/--soapy-*)
     ap.add_argument("--yaesu-model", default="FT-847", help="yaesu adapter: Yaesu model (FT-847/FT-991A/FTDX10/FT-710/FT-817)")
+    ap.add_argument("--no-spectrum", action="store_true",
+                    help="kenwood/yaesu adapter: control-only, no SDR dongle. AE gets "
+                         "frequency and mode over CAT and an empty panadapter.")
     ap.add_argument("--serial", default="GATE0001", help="advertised Flex serial (unique per gate; avoids AE chooser collisions)")
     ap.add_argument("--station", default="aether-gate 1", help="station name AE displays (number per dongle: 'aether-gate 1', 'aether-gate 2', ...)")
     ap.add_argument("--enable-tx", action="store_true",

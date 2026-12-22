@@ -30,6 +30,30 @@ from ..hamlib.rigctld import Rigctld
 from .radios import get as get_kenwood
 
 
+class _NoSpectrum:
+    """Stand-in for the dongle when the gate runs control-only (no_spectrum=True).
+
+    Same surface KenwoodAdapter uses on SoapyAdapter, with no hardware behind it.
+    get_iq() returns None, which the core already treats as "no data this frame",
+    so AE gets frequency and mode from CAT and an empty panadapter. It never
+    sets device_lost: there is no device to lose.
+    """
+    driver = "none"
+    dbm_base = None
+
+    def __init__(self, samp_rate):
+        self.samp_rate = float(samp_rate)
+        self.center_hz = 0.0
+        self._slice_hz = 0.0
+
+    def open(self): pass
+    def close(self): pass
+    def get_iq(self, n, center_hz, span_hz): return None
+    def retune(self, center_hz): self.center_hz = float(center_hz)
+    def set_slice(self, slice_hz): self._slice_hz = float(slice_hz)
+    def set_mode(self, mode): pass
+
+
 class KenwoodAdapter(RadioAdapter):
     """hamlib-controlled CAT rig + IF-tap SoapySDR spectrum, presented as a Flex."""
 
@@ -45,6 +69,8 @@ class KenwoodAdapter(RadioAdapter):
                  # soapy spectrum dongle (defaults suit an RTL-SDR Blog V4)
                  soapy_driver="rtlsdr", soapy_args="", samp_rate=2_040_000,
                  gain_db=40.0, direct_samp=None, agc=False,
+                 # control-only: no dongle at all (CAT freq/mode, empty panadapter)
+                 no_spectrum=False,
                  # AE identity
                  advertise=None, serial="GATEKENW", station="Kenwood-CAT",
                  # TX intent — OFF by default. There is no PTT path wired in the
@@ -72,11 +98,15 @@ class KenwoodAdapter(RadioAdapter):
         self._ctl = Rigctld(rigctld_host, rigctld_port)
 
         # The dongle does the spectrum; start it centred wherever the rig is (updated on open()).
-        self._sdr = SoapyAdapter(driver=soapy_driver, device_args=soapy_args,
-                                 samp_rate=samp_rate, gain_db=gain_db,
-                                 center_hz=14_100_000.0, model=adv,
-                                 serial=serial, station=station,
-                                 direct_samp=direct_samp, agc=agc)
+        self._no_spectrum = bool(no_spectrum)
+        if self._no_spectrum:
+            self._sdr = _NoSpectrum(samp_rate)
+        else:
+            self._sdr = SoapyAdapter(driver=soapy_driver, device_args=soapy_args,
+                                     samp_rate=samp_rate, gain_db=gain_db,
+                                     center_hz=14_100_000.0, model=adv,
+                                     serial=serial, station=station,
+                                     direct_samp=direct_samp, agc=agc)
         self.dbm_base = self._sdr.dbm_base   # the pan's dBm anchor is the dongle's
 
         # bands= advertised to AE (radio-declared-bands). tx_capable reflects the
@@ -272,6 +302,17 @@ class KenwoodAdapter(RadioAdapter):
 
         Mirrors HpsdrAdapter.set_span, which already returned its sample rate for
         exactly this reason.
+        """
+        return float(self._sdr.samp_rate)
+
+    def current_span_hz(self):
+        """The span the dongle's IQ really covers, so the core can seed AE's pan.
+
+        AE never sends a bandwidth of its own. Without this hook the pan kept
+        AE's 0.25 MHz default over 2.04 MHz of data: an 8x frequency-axis error,
+        seen 2026-12-22 as a 2 m repeater painted well away from the FT-847's
+        dial. SoapyAdapter and HpsdrAdapter already had it; this adapter wraps a
+        SoapyAdapter and did not pass it through.
         """
         return float(self._sdr.samp_rate)
 
