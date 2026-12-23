@@ -129,8 +129,36 @@ def test_kenwood_adapter_constructs():
     print("ok  kenwood: adapter constructs + advertises TS-2000 caps")
 
 
+def test_cat_adapter_reports_dongle_span():
+    """The core seeds AE's pan from current_span_hz(). Without it AE kept its
+    0.25 MHz default over 2.04 MHz of dongle data: an 8x axis error."""
+    from aether_gate.adapters import KenwoodAdapter, YaesuAdapter
+    assert KenwoodAdapter(model="TS-2000").current_span_hz() == 2_040_000.0
+    assert KenwoodAdapter(model="TS-2000", samp_rate=250_000).current_span_hz() == 250_000.0
+    y = YaesuAdapter(model="FT-847", samp_rate=250_000)
+    assert y.current_span_hz() == 250_000.0
+    assert y.current_span_hz() == y.set_span(3_060_000)      # zoom and seed agree
+    print("ok  kenwood/yaesu: current_span_hz is the dongle sample rate")
+
+
+def test_no_spectrum_is_control_only():
+    """no_spectrum=True: no SoapySDR device is built or opened, and the pan is
+    empty (get_iq -> None, which the core treats as no data this frame)."""
+    from aether_gate.adapters import KenwoodAdapter
+    from aether_gate.adapters.soapy import SoapyAdapter
+    a = KenwoodAdapter(model="TS-2000", no_spectrum=True)
+    assert not isinstance(a._sdr, SoapyAdapter)
+    a._sdr.open()                                            # no hardware, no import
+    assert a.get_iq(1024, 14_100_000.0, 2_040_000.0) is None
+    assert a.current_span_hz() == 2_040_000.0
+    assert a.capabilities.tx_capable is False
+    assert isinstance(KenwoodAdapter(model="TS-2000")._sdr, SoapyAdapter)   # default unchanged
+    print("ok  kenwood: no_spectrum runs control-only with an empty panadapter")
+
+
 def main():
-    for t in (test_hamlib_roundtrip, test_kenwood_adapter_constructs):
+    for t in (test_hamlib_roundtrip, test_kenwood_adapter_constructs,
+              test_cat_adapter_reports_dongle_span, test_no_spectrum_is_control_only):
         try:
             t()
         except AssertionError as e:

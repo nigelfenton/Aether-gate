@@ -1081,7 +1081,13 @@ class Radio:
                     data, addr = rs.recvfrom(2048)
                 except OSError:
                     continue
-                if self.ae_peer_ip and addr[0] == self.ae_peer_ip and not self.vita_dest:
+                # Same host as AE: a packet "from AE's IP" can be one of OUR OWN
+                # (discovery goes out from this address and comes straight back),
+                # and taking it as the prime points the stream at ourselves: AE
+                # then connects but shows 0 FPS. There the port AE announces with
+                # `client udpport` is the only trustworthy source, so skip primes.
+                if (self.ae_peer_ip and addr[0] == self.ae_peer_ip and not self.vita_dest
+                        and self.ae_peer_ip != self.ip):
                     self.vita_dest = addr
                     log(f"[udp] captured VITA dest from prime: {addr} ({len(data)}B)")
                 # dax_tx: AE's TX audio for digital modes (AX.25). A VITA-49 packet
@@ -1477,7 +1483,7 @@ class Radio:
             # prime path still works as a fallback (e.g. WSL2 separate stacks).
             try:
                 up = int(c.split()[-1])
-                if self.ae_peer_ip and not self.vita_dest:
+                if self.ae_peer_ip and (not self.vita_dest or self.ae_peer_ip == self.ip):
                     self.vita_dest = (self.ae_peer_ip, up)
                     log(f"[udp] VITA dest from client udpport: {self.vita_dest}")
                 else:
